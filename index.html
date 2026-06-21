@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Orbit RAG · CS06 — Christian Rojas</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;1,9..40,300&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #F4F5FB;
+    --surface: #FFFFFF;
+    --surface-2: #ECEEF7;
+    --border: #D8DCF0;
+    --text-primary: #0F1340;
+    --text-secondary: #4A5080;
+    --text-muted: #8890B8;
+    --accent: #2D3FBE;
+    --accent-light: #E0E4F9;
+    --accent-dark: #1A2578;
+    --purple: #7B2FBE;
+    --purple-light: #F0E6FA;
+    --purple-dark: #4A1580;
+    --amber: #A05C10;
+    --amber-light: #FEF0DC;
+    --gradient: linear-gradient(135deg, #2D3FBE 0%, #7B2FBE 100%);
+    --gradient-soft: linear-gradient(135deg, #E0E4F9 0%, #F0E6FA 100%);
+    --radius-sm: 6px;
+    --radius-md: 12px;
+    --radius-lg: 20px;
+    --shadow-sm: 0 1px 3px rgba(45,63,190,0.07), 0 1px 2px rgba(45,63,190,0.04);
+    --shadow-md: 0 4px 20px rgba(45,63,190,0.12);
+    --shadow-glow: 0 0 0 3px rgba(45,63,190,0.18);
+    --font-sans: 'DM Sans', sans-serif;
+    --font-mono: 'DM Mono', monospace;
+  }
+
+  [data-theme="dark"] {
+    --bg: #0B0D1A;
+    --surface: #131629;
+    --surface-2: #1C2038;
+    --border: #272B4A;
+    --text-primary: #E8EAFA;
+    --text-secondary: #8890B8;
+    --text-muted: #4A5080;
+    --accent: #6B7EFF;
+    --accent-light: #1A2050;
+    --accent-dark: #C0C8FF;
+    --purple: #B06AE0;
+    --purple-light: #2A1545;
+    --purple-dark: #E8CCFF;
+    --amber: #F0A030;
+    --amber-light: #2A1C08;
+    --gradient: linear-gradient(135deg, #6B7EFF 0%, #B06AE0 100%);
+    --gradient-soft: linear-gradient(135deg, #1A2050 0%, #2A1545 100%);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-weight: 400;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ---------- NAV ---------- */
+  nav {
+    height: 56px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 1.5rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    z-index: 10;
+  }
+
+  .nav-brand {
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+  }
+
+  .nav-brand .case {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-right: 10px;
+    padding: 3px 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+  }
+
+  .nav-controls { display: flex; align-items: center; gap: 8px; }
+
+  .lang-switch {
+    display: flex;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+  }
+
+  .lang-switch button {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.05em;
+    padding: 6px 10px;
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+  }
+
+  .lang-switch button.active {
+    background: var(--gradient);
+    color: #fff;
+  }
+
+  .lang-switch.locked button {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+
+  .lang-switch.locked button.active { opacity: 1; }
+
+  .theme-toggle {
+    width: 32px;
+    height: 32px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+  }
+
+  .theme-toggle:hover, .lang-switch button:not(.active):hover {
+    background: var(--surface-2);
+  }
+
+  /* ---------- LAYOUT ---------- */
+  .split {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    min-height: 0;
+  }
+
+  .panel {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .panel-sources {
+    border-right: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .panel-chat {
+    background: var(--bg);
+  }
+
+  .panel-header {
+    flex-shrink: 0;
+    padding: 1.25rem 1.5rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .panel-eyebrow {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+  }
+
+  .panel-title {
+    font-size: 18px;
+    font-weight: 300;
+    letter-spacing: -0.01em;
+  }
+
+  .panel-title em {
+    font-style: italic;
+    font-weight: 400;
+    background: var(--gradient);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  /* ---------- SOURCES PANEL BODY ---------- */
+  .sources-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 1.5rem;
+  }
+
+  .sources-empty {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    gap: 1.5rem;
+    padding: 1rem;
+  }
+
+  .sources-empty-icon {
+    width: 56px;
+    height: 56px;
+    border-radius: var(--radius-lg);
+    background: var(--gradient-soft);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+    color: var(--accent);
+  }
+
+  .sources-empty p {
+    font-size: 14px;
+    color: var(--text-secondary);
+    line-height: 1.6;
+    max-width: 320px;
+  }
+
+  .base-docs {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    max-width: 340px;
+    text-align: left;
+  }
+
+  .base-doc {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    background: var(--surface-2);
+    border-radius: var(--radius-md);
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+
+  .base-doc .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--purple);
+    flex-shrink: 0;
+  }
+
+  .sources-loading {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    gap: 1rem;
+  }
+
+  .pulse-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--gradient);
+    animation: pulse 1.2s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.4); opacity: 0.6; }
+  }
+
+  .sources-loading p {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+
+  .source-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 1.25rem;
+    margin-bottom: 12px;
+    cursor: pointer;
+    transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+  }
+
+  .source-card:hover {
+    border-color: var(--accent);
+    box-shadow: var(--shadow-md);
+    transform: translateY(-2px);
+  }
+
+  .source-card.flash {
+    border-color: var(--accent);
+    box-shadow: var(--shadow-glow);
+  }
+
+  .source-card-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .source-badge {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    padding: 3px 9px;
+    border-radius: 99px;
+    background: var(--accent-light);
+    color: var(--accent);
+    white-space: nowrap;
+  }
+
+  .source-doc-title {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-primary);
+  }
+
+  .source-section {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-bottom: 10px;
+  }
+
+  .source-fragment {
+    font-size: 13.5px;
+    line-height: 1.65;
+    color: var(--text-secondary);
+    border-left: 2px solid var(--purple-light);
+    padding-left: 12px;
+  }
+
+  /* ---------- CHAT PANEL BODY ---------- */
+  .chat-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .chat-empty {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    gap: 1rem;
+    padding: 1rem;
+  }
+
+  .chat-empty p {
+    font-size: 14px;
+    color: var(--text-secondary);
+    max-width: 280px;
+    line-height: 1.6;
+  }
+
+  .msg {
+    max-width: 82%;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .msg.user {
+    align-self: flex-end;
+    align-items: flex-end;
+  }
+
+  .msg.agent {
+    align-self: flex-start;
+    align-items: flex-start;
+  }
+
+  .msg-bubble {
+    padding: 0.8rem 1.1rem;
+    border-radius: var(--radius-md);
+    font-size: 14.5px;
+    line-height: 1.6;
+  }
+
+  .msg.user .msg-bubble {
+    background: var(--gradient);
+    color: #fff;
+    border-bottom-right-radius: 4px;
+  }
+
+  .msg.agent .msg-bubble {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text-primary);
+    border-bottom-left-radius: 4px;
+  }
+
+  .msg-bubble strong { font-weight: 500; }
+
+  .msg-sources-tag {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-muted);
+    padding-left: 2px;
+  }
+
+  .typing-row {
+    align-self: flex-start;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0.8rem 1.1rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    border-bottom-left-radius: 4px;
+  }
+
+  .typing-row .pulse-dot { width: 6px; height: 6px; }
+
+  .typing-row span {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    color: var(--text-secondary);
+  }
+
+  /* ---------- INPUT BAR ---------- */
+  .chat-input-bar {
+    flex-shrink: 0;
+    padding: 1rem 1.5rem 1.5rem;
+    border-top: 1px solid var(--border);
+    background: var(--bg);
+  }
+
+  .chat-input-row {
+    display: flex;
+    gap: 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 6px 6px 6px 1rem;
+  }
+
+  .chat-input-row:focus-within {
+    border-color: var(--accent);
+    box-shadow: var(--shadow-glow);
+  }
+
+  .chat-input-row input {
+    flex: 1;
+    border: none;
+    background: none;
+    outline: none;
+    font-family: var(--font-sans);
+    font-size: 14.5px;
+    color: var(--text-primary);
+  }
+
+  .chat-input-row input::placeholder { color: var(--text-muted); }
+
+  .send-btn {
+    background: var(--gradient);
+    color: #fff;
+    border: none;
+    border-radius: var(--radius-sm);
+    padding: 0 1.1rem;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    box-shadow: 0 2px 12px rgba(123,47,190,0.25);
+    transition: box-shadow 0.15s;
+  }
+
+  .send-btn:hover { box-shadow: 0 4px 20px rgba(123,47,190,0.35); }
+  .send-btn:disabled { opacity: 0.5; cursor: not-allowed; box-shadow: none; }
+
+  /* scrollbars */
+  .sources-body::-webkit-scrollbar, .chat-body::-webkit-scrollbar { width: 6px; }
+  .sources-body::-webkit-scrollbar-thumb, .chat-body::-webkit-scrollbar-thumb {
+    background: var(--border); border-radius: 99px;
+  }
+
+  @media (max-width: 860px) {
+    .split { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+    .panel-sources { border-right: none; border-bottom: 1px solid var(--border); }
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-brand">
+    <span class="case">CASE STUDY 06</span>Christian Rojas · Learning Architect
+  </div>
+  <div class="nav-controls">
+    <div class="lang-switch" id="lang-switch">
+      <button class="active" id="lang-es" data-lang="es">ES</button>
+      <button id="lang-en" data-lang="en">EN</button>
+    </div>
+    <button class="theme-toggle" id="theme-toggle">&#9680;</button>
+  </div>
+</nav>
+
+<div class="split">
+
+  <section class="panel panel-sources">
+    <div class="panel-header">
+      <div class="panel-eyebrow" id="t-sources-eyebrow">Base de conocimiento</div>
+      <div class="panel-title" id="t-sources-title">Fuentes <em>consultadas</em></div>
+    </div>
+    <div class="sources-body" id="sources-body">
+      <div class="sources-empty" id="sources-empty">
+        <div class="sources-empty-icon">&#10022;</div>
+        <p id="t-sources-empty-desc">Aquí verás los fragmentos exactos de la documentación de Orbit que el asistente consultó para responder tu pregunta.</p>
+        <div class="base-docs" id="base-docs-list">
+          <div class="base-doc"><span class="dot"></span><span data-doc="politica-uso-ia">Política de Uso de IA en Orbit</span></div>
+          <div class="base-doc"><span class="dot"></span><span data-doc="arquitectura-modulos">Arquitectura de Módulos de Orbit</span></div>
+          <div class="base-doc"><span class="dot"></span><span data-doc="roles-permisos">Roles y Permisos en Orbit</span></div>
+          <div class="base-doc"><span class="dot"></span><span data-doc="faq-soporte">Preguntas Frecuentes — Soporte</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel panel-chat">
+    <div class="panel-header">
+      <div class="panel-eyebrow" id="t-chat-eyebrow">Asistente Orbit</div>
+      <div class="panel-title" id="t-chat-title">Pregunta sobre <em>el producto</em></div>
+    </div>
+    <div class="chat-body" id="chat-body">
+      <div class="chat-empty" id="chat-empty">
+        <p id="t-chat-empty-desc">Pregunta lo que quieras sobre Orbit: políticas de IA, módulos, roles y permisos, o soporte. El asistente responde citando la documentación real.</p>
+      </div>
+    </div>
+    <div class="chat-input-bar">
+      <div class="chat-input-row">
+        <input type="text" id="chat-input" placeholder="Ej: ¿Qué módulos tiene Orbit?" />
+        <button class="send-btn" id="send-btn">Enviar →</button>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<script>
+  // ---------- THEME ----------
+  const themeToggle = document.getElementById('theme-toggle');
+  themeToggle.addEventListener('click', () => {
+    const html = document.documentElement;
+    const isDark = html.getAttribute('data-theme') === 'dark';
+    html.setAttribute('data-theme', isDark ? 'light' : 'dark');
+  });
+
+  // ---------- I18N ----------
+  const I18N = {
+    es: {
+      sourcesEyebrow: "Base de conocimiento",
+      sourcesTitle: 'Fuentes <em>consultadas</em>',
+      sourcesEmptyDesc: "Aquí verás los fragmentos exactos de la documentación de Orbit que el asistente consultó para responder tu pregunta.",
+      chatEyebrow: "Asistente Orbit",
+      chatTitle: 'Pregunta sobre <em>el producto</em>',
+      chatEmptyDesc: "Pregunta lo que quieras sobre Orbit: políticas de IA, módulos, roles y permisos, o soporte. El asistente responde citando la documentación real.",
+      placeholder: "Ej: ¿Qué módulos tiene Orbit?",
+      send: "Enviar →",
+      searching: "Buscando en la documentación de Orbit…",
+      sourcesTag: "fuentes citadas abajo a la izquierda",
+      docs: {
+        "politica-uso-ia": "Política de Uso de IA en Orbit",
+        "arquitectura-modulos": "Arquitectura de Módulos de Orbit",
+        "roles-permisos": "Roles y Permisos en Orbit",
+        "faq-soporte": "Preguntas Frecuentes — Soporte"
+      }
+    },
+    en: {
+      sourcesEyebrow: "Knowledge base",
+      sourcesTitle: 'Sources <em>consulted</em>',
+      sourcesEmptyDesc: "You'll see the exact fragments of Orbit's documentation the assistant consulted to answer your question.",
+      chatEyebrow: "Orbit assistant",
+      chatTitle: 'Ask about <em>the product</em>',
+      chatEmptyDesc: "Ask anything about Orbit: AI policies, modules, roles and permissions, or support. The assistant answers citing real documentation.",
+      placeholder: "E.g: What modules does Orbit have?",
+      send: "Send →",
+      searching: "Searching Orbit's documentation…",
+      sourcesTag: "sources cited bottom left",
+      docs: {
+        "politica-uso-ia": "AI Usage Policy in Orbit",
+        "arquitectura-modulos": "Orbit Module Architecture",
+        "roles-permisos": "Roles and Permissions in Orbit",
+        "faq-soporte": "Frequently Asked Questions — Support"
+      }
+    }
+  };
+
+  // ---------- N8N ENDPOINTS ----------
+  const N8N_BASE = 'https://christian-rojas.app.n8n.cloud/webhook';
+  const QUERY_ENDPOINT = `${N8N_BASE}/orbit-rag-query`;
+  const STATUS_ENDPOINT = `${N8N_BASE}/orbit-rag-status`;
+  const POLL_INTERVAL_MS = 1500;
+  const POLL_TIMEOUT_MS = 60000;
+
+  let currentLang = 'es';
+  let conversationStarted = false;
+
+  function applyLang(lang) {
+    const t = I18N[lang];
+    document.getElementById('t-sources-eyebrow').textContent = t.sourcesEyebrow;
+    document.getElementById('t-sources-title').innerHTML = t.sourcesTitle;
+    document.getElementById('t-sources-empty-desc').textContent = t.sourcesEmptyDesc;
+    document.getElementById('t-chat-eyebrow').textContent = t.chatEyebrow;
+    document.getElementById('t-chat-title').innerHTML = t.chatTitle;
+    const chatEmptyDesc = document.getElementById('t-chat-empty-desc');
+    if (chatEmptyDesc) chatEmptyDesc.textContent = t.chatEmptyDesc;
+    chatInput.placeholder = t.placeholder;
+    sendBtn.textContent = t.send;
+
+    document.querySelectorAll('[data-doc]').forEach(el => {
+      const key = el.getAttribute('data-doc');
+      if (t.docs[key]) el.textContent = t.docs[key];
+    });
+
+    document.getElementById('lang-es').classList.toggle('active', lang === 'es');
+    document.getElementById('lang-en').classList.toggle('active', lang === 'en');
+  }
+
+  function setLang(lang) {
+    if (conversationStarted || lang === currentLang) return;
+    currentLang = lang;
+    applyLang(lang);
+  }
+
+  document.getElementById('lang-es').addEventListener('click', () => setLang('es'));
+  document.getElementById('lang-en').addEventListener('click', () => setLang('en'));
+
+  function lockLangSwitch() {
+    if (conversationStarted) return;
+    conversationStarted = true;
+    document.getElementById('lang-switch').classList.add('locked');
+    document.getElementById('lang-switch').title = currentLang === 'es'
+      ? 'El idioma queda fijo para esta conversación'
+      : 'Language is locked for this conversation';
+  }
+
+  // ---------- STATE ----------
+  const sessionId = crypto.randomUUID();
+  let sourceMsgCounter = 0;
+
+  const sourcesBody = document.getElementById('sources-body');
+  const chatBody = document.getElementById('chat-body');
+  const chatEmpty = document.getElementById('chat-empty');
+  const chatInput = document.getElementById('chat-input');
+  const sendBtn = document.getElementById('send-btn');
+
+  function escapeHtml(str) {
+    const d = document.createElement('div');
+    d.textContent = str;
+    return d.innerHTML;
+  }
+
+  function formatBold(str) {
+    return escapeHtml(str).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\n\n/g, '<br><br>');
+  }
+
+  function addUserMessage(text) {
+    if (chatEmpty) chatEmpty.remove();
+    const div = document.createElement('div');
+    div.className = 'msg user';
+    div.innerHTML = `<div class="msg-bubble">${escapeHtml(text)}</div>`;
+    chatBody.appendChild(div);
+    chatBody.scrollTop = chatBody.scrollHeight;
+  }
+
+  function addTypingIndicator() {
+    const div = document.createElement('div');
+    div.className = 'typing-row';
+    div.id = 'typing-indicator';
+    div.innerHTML = `<div class="pulse-dot"></div><span>${I18N[currentLang].searching}</span>`;
+    chatBody.appendChild(div);
+    chatBody.scrollTop = chatBody.scrollHeight;
+  }
+
+  function removeTypingIndicator() {
+    const el = document.getElementById('typing-indicator');
+    if (el) el.remove();
+  }
+
+  function addAgentMessage(text, sourceGroupId) {
+    const div = document.createElement('div');
+    div.className = 'msg agent';
+    div.dataset.sourceGroup = sourceGroupId;
+    div.innerHTML = `
+      <div class="msg-bubble">${formatBold(text)}</div>
+      <div class="msg-sources-tag">${I18N[currentLang].sourcesTag}</div>
+    `;
+    chatBody.appendChild(div);
+    chatBody.scrollTop = chatBody.scrollHeight;
+  }
+
+  function renderSources(fuentes) {
+    sourceMsgCounter++;
+    const groupId = 'group-' + sourceMsgCounter;
+    sourcesBody.innerHTML = '';
+
+    fuentes.forEach((f, i) => {
+      const card = document.createElement('div');
+      card.className = 'source-card';
+      card.id = `${groupId}-${i}`;
+      card.innerHTML = `
+        <div class="source-card-head">
+          <span class="source-badge">${escapeHtml(f.doc_id)}</span>
+        </div>
+        <div class="source-doc-title">${escapeHtml(f.doc_title || f.doc_id)}</div>
+        <div class="source-section">${escapeHtml(f.section_title)}</div>
+        <div class="source-fragment">${escapeHtml(f.fragmento)}</div>
+      `;
+      card.addEventListener('click', () => {
+        const msg = document.querySelector(`[data-source-group="${groupId}"]`);
+        if (msg) {
+          msg.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          msg.querySelector('.msg-bubble').style.boxShadow = 'var(--shadow-glow)';
+          setTimeout(() => { msg.querySelector('.msg-bubble').style.boxShadow = ''; }, 900);
+        }
+      });
+      sourcesBody.appendChild(card);
+    });
+
+    return groupId;
+  }
+
+  function showSourcesLoading() {
+    sourcesBody.innerHTML = `
+      <div class="sources-loading">
+        <div class="pulse-dot"></div>
+        <p>${I18N[currentLang].searching}</p>
+      </div>
+    `;
+  }
+
+  // ---------- SEND FLOW ----------
+  async function pollForResult(conversationId) {
+    const start = Date.now();
+
+    while (Date.now() - start < POLL_TIMEOUT_MS) {
+      await new Promise(r => setTimeout(r, POLL_INTERVAL_MS));
+
+      let res;
+      try {
+        res = await fetch(`${STATUS_ENDPOINT}?id=${encodeURIComponent(conversationId)}`);
+      } catch (err) {
+        continue;
+      }
+
+      if (!res.ok) continue;
+
+      const data = await res.json();
+      if (data.error) continue;
+
+      if (data.status === 'completo') {
+        return data;
+      }
+    }
+
+    throw new Error('timeout');
+  }
+
+  function showErrorMessage() {
+    removeTypingIndicator();
+    const msg = currentLang === 'es'
+      ? 'Hubo un problema al consultar la documentación. Intenta de nuevo en unos segundos.'
+      : 'There was a problem consulting the documentation. Try again in a few seconds.';
+    const div = document.createElement('div');
+    div.className = 'msg agent';
+    div.innerHTML = `<div class="msg-bubble">${escapeHtml(msg)}</div>`;
+    chatBody.appendChild(div);
+    chatBody.scrollTop = chatBody.scrollHeight;
+  }
+
+  async function sendQuestion() {
+    const text = chatInput.value.trim();
+    if (!text) return;
+
+    lockLangSwitch();
+
+    chatInput.value = '';
+    sendBtn.disabled = true;
+
+    addUserMessage(text);
+    addTypingIndicator();
+    showSourcesLoading();
+
+    try {
+      const createRes = await fetch(QUERY_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          session_id: sessionId,
+          pregunta: text,
+          idioma: currentLang
+        })
+      });
+
+      if (!createRes.ok) throw new Error('create_failed');
+      const created = await createRes.json();
+
+      const result = await pollForResult(created.id);
+
+      removeTypingIndicator();
+      const groupId = renderSources(result.fuentes || []);
+      addAgentMessage(result.respuesta, groupId);
+
+    } catch (err) {
+      showErrorMessage();
+    } finally {
+      sendBtn.disabled = false;
+    }
+  }
+
+  sendBtn.addEventListener('click', sendQuestion);
+  chatInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') sendQuestion();
+  });
+</script>
+
+</body>
+</html>
